@@ -366,6 +366,13 @@
   var MON = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
   var DATEISH = /\b\d{1,2}\s+(jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec)|\bidag\b|\big[åa]r\b|\bikv[äa]ll\b|\d{4}-\d\d-\d\d|^\s*(m[åa]n|tis|ons|tors?|fre|l[öo]r|s[öo]n)(dag)?\b/i;
   function epKey(p) { return p ? (p.svtId || p.url || p.name || '') : ''; }
+  /* Finns titeln redan i map? Annars noteras den. Samma video-id är samma titel; saknar den ena id avgör adressen. */
+  function known(map, p) {
+    var id = p.svtId || '', u = 'u' + p.url, hit = !!(id && map['i' + id]) || !!(p.url && map[u] !== undefined && (!id || !map[u]));
+    if (id) { map['i' + id] = 1; }
+    if (p.url && !map[u]) { map[u] = id; }
+    return hit;
+  }
   function dayText(t, year) { var d = new Date(t); return d.getDate() + ' ' + MON[d.getMonth()] + (year || d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); }
   function isGone(p) { return !!(p && p.exp && p.exp < now()); }
   /* ”sista chansen”/sista dag, när SVT anger validTo (R) eller märker titeln (badge). */
@@ -455,7 +462,7 @@
   /* Lägger titlar ur B som saknas i A i samma avdelning (id, annars namn); nya säsonger läggs till. Svarar med antalet tillagda. */
   function detMerge(A, B) {
     var have = {}, i, j, k, u, t, n = 0, p;
-    for (i = 0; i < A.units.length; i++) { for (j = 0; j < A.units[i].items.length; j++) { have[epKey(A.units[i].items[j])] = 1; } }
+    for (i = 0; i < A.units.length; i++) { for (j = 0; j < A.units[i].items.length; j++) { known(have, A.units[i].items[j]); } }
     for (i = 0; i < B.units.length; i++) {
       u = B.units[i]; t = null;
       for (k = 0; k < A.units.length && !t; k++) {
@@ -463,8 +470,8 @@
       }
       for (j = 0; j < u.items.length; j++) {
         p = u.items[j];
-        if (have[epKey(p)]) { continue; }
-        have[epKey(p)] = 1; n++;
+        if (known(have, p)) { continue; }
+        n++;
         if (!t) { t = { id: u.id, name: u.name, type: u.type, kind: u.kind, items: [], total: 0, more: false }; A.units.push(t); }
         t.items.push(p);
       }
@@ -484,7 +491,7 @@
   function epLabel(p, u) {
     var parts = [], t;
     if (p.en !== null && p.en !== undefined) {
-      if (u.sn) { parts.push('S' + u.sn); }
+      if (p.sn) { parts.push('S' + p.sn); }
       parts.push('Avsnitt ' + p.en);
       t = p.raw || epTitleOf(p.name);
       if (t && t.toLowerCase() !== 'avsnitt ' + p.en && t.toLowerCase() !== 'del ' + p.en) { parts.push(t); }
@@ -497,7 +504,7 @@
     return p.name;
   }
   function epCode(p, u) {
-    if (p.en !== null && p.en !== undefined) { return u.sn ? 'S' + u.sn + 'A' + p.en : 'avsnitt ' + p.en; }
+    if (p.en !== null && p.en !== undefined) { return p.sn ? 'S' + p.sn + 'A' + p.en : 'avsnitt ' + p.en; }
     return p.lbl.length > 24 ? p.lbl.slice(0, 23) + '…' : p.lbl;
   }
   function detBuild(raw, path) {
@@ -510,9 +517,8 @@
     for (i = 0; i < order.length; i++) {
       u = order[i]; u.fresh = []; cnt = 0; n = 0;
       for (j = 0; j < u.items.length; j++) {
-        p = u.items[j]; k = epKey(p);
-        if (claimed[k]) { continue; }
-        claimed[k] = 1;
+        p = u.items[j];
+        if (known(claimed, p)) { continue; }
         if (isPlayable(p)) { u.fresh.push(p); if (p.type === 'Clip' || p.type === 'Trailer') { cnt++; } if (p.acc || /syntolk|teckenspr[åa]k/i.test(p.name)) { n++; } }
         else { p.section = 'Mer'; p.secKey = '~mer'; p.kind = 'more'; p.ord = -1; p.lbl = p.name; more.push(p); }
       }
@@ -548,7 +554,7 @@
       }
       if (!u.sn) { for (x in snc) { if (snc.hasOwnProperty(x) && snc[x] > best && snc[x] * 2 > a.length) { best = snc[x]; u.sn = +x; } } }
       u.daily = a.length > 0 && numbered * 2 < a.length && (dateish * 2 >= a.length || (dated * 2 >= a.length && a.length >= 8));
-      if (numbered === a.length) { stableSort(a, function (p1, p2) { return p1.en - p2.en; }); }
+      if (numbered === a.length) { stableSort(a, function (p1, p2) { return ((p1.sn || u.sn) - (p2.sn || u.sn)) || (p1.en - p2.en); }); }      // en lista kan rymma flera säsonger
       else if (dated === a.length && (u.daily || !numbered)) { stableSort(a, function (p1, p2) { return p1.date - p2.date; }); }
       else if (u.daily) { a.reverse(); }                     // dagliga program utan datum: SVT listar nyast först
       else if (numbered > 1) {
@@ -558,8 +564,8 @@
       u.min = 0;
       for (x = 0; x < a.length; x++) { if (a[x].date && (!u.min || a[x].date < u.min)) { u.min = a[x].date; } }
       if (ep && numbered === a.length && a.length > 1) {      // luckor mitt i numreringen: kan vara en avkortad lista
-        dset = {}; lo = a[0].en; hi = a[a.length - 1].en; cnt = 0;
-        for (x = 0; x < a.length; x++) { if (!dset[a[x].en]) { dset[a[x].en] = 1; cnt++; } }
+        dset = {}; lo = hi = a[0].en; cnt = 0;
+        for (x = 0; x < a.length; x++) { lo = Math.min(lo, a[x].en); hi = Math.max(hi, a[x].en); if (!dset[a[x].en]) { dset[a[x].en] = 1; cnt++; } }
         if (hi - lo + 1 > cnt) { why.push((u.name || u.id || 'avsnitt') + ': ' + (hi - lo + 1 - cnt) + ' nummer saknas'); }
       }
       u.key = u.id || u.name || 'avsnitt';

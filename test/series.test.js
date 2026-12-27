@@ -68,6 +68,31 @@ test('a second answer fills in only what the first one lacked', () => {
   assert.strictEqual(m.info.incomplete, false);
 });
 
+test('several seasons in one single list still play season by season', () => {
+  const items = [];
+  for (const s of [2, 1]) { for (const n of [1, 2, 3]) { items.push(ep('s' + s + 'e' + n, { name: 'Titel ' + s + n, positionInSeason: 'Säsong ' + s + ' — Avsnitt ' + n })); } }
+  const m = model(page('Serien', { id: 'x', name: 'Avsnitt', items }));
+  assert.deepStrictEqual(ids(m), ['s1e1', 's1e2', 's1e3', 's2e1', 's2e2', 's2e3']);
+  assert.strictEqual(m.items[3].lbl, 'S2 · Avsnitt 1 · Titel 21');
+  assert.strictEqual(m.items[3].code, 'S2A1');
+  assert.strictEqual(m.info.incomplete, false);
+});
+
+test('an episode is recognised by address when one of two answers lacks its video id', () => {
+  const noId = (id, n) => { const t = numbered(id, n); delete t.item.videoSvtId; return t; };
+  const a = f.detUnits(page('S', season(1, [noId('a1', 1), noId('a2', 2)])), '/serien');
+  const b = f.detUnits(page('S', season(1, [numbered('a1', 1), numbered('a2', 2), numbered('a3', 3)])), '/serien');
+  assert.strictEqual(f.detMerge(a, b), 1);
+  assert.deepStrictEqual(labels(f.detBuild(a, '/serien')), ['S1 · Avsnitt 1', 'S1 · Avsnitt 2', 'S1 · Avsnitt 3']);
+  const m = model(page('S', { id: 'latest', name: 'Senaste', items: [noId('a2', 2)] }, season(1, [numbered('a1', 1), numbered('a2', 2)])));
+  assert.deepStrictEqual(ids(m), ['a1', 'a2']);
+});
+
+test('two versions that share an address but have their own video ids are both kept', () => {
+  const m = model(page('S', season(1, [numbered('a1', 1)]), { id: 'acc', selectionType: 'accessibility', name: 'Syntolkat', items: [ep('t1', { name: 'Avsnitt 1', urls: { svtplay: '/video/a1/serien/a1' } })] }));
+  assert.deepStrictEqual(ids(m), ['a1', 't1']);
+});
+
 test('odd answers give an empty page, not a crash', () => {
   for (const d of [null, {}, { associatedContent: 5 }, { associatedContent: [null, 7, {}, { items: null }, { name: 3, items: [null, {}, { item: null }, { item: { urls: null } }] }] }, { modules: [{ selections: [null] }] }]) {
     const m = model(d);
