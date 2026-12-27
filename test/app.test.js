@@ -155,6 +155,19 @@ test('a stream that does not start is followed by the next one', () => {
   assert.strictEqual(app.storage.getItem('lastOk') || app.in.store('lastOk'), 'hls-cmaf|native');
 });
 
+test('an address finds its own video id, not the first one on the page', () => {
+  const pg = page('Serien', season(1, [numbered('a1', 1), numbered('a2', 2)]));                  // this answer does not say which video the page is about
+  for (const net of [
+    (u) => (/DetailsPageQuery/.test(u) ? details(pg) : svt(u)),                                    // the saved query
+    (u) => (/^https:\/\/www\.svtplay\.se\/video/.test(u) ? '<script>URQL_DATA = ' + JSON.stringify({ q: { data: JSON.stringify(details(pg).data) } }) + ';</script>'
+      : (/DetailsPageQuery|detailsPageByPath/.test(u) ? undefined : svt(u)))                       // the web page
+  ]) {
+    const app = booted({ net });
+    open(app, '/video/a2/serien/a2');
+    assert.strictEqual(app.lite.playing().id, 'a2');
+  }
+});
+
 test('a title whose copy protection is unknown is not played', () => {
   const app = booted({ net: (u) => (/\/video\/a1$/.test(u) ? video('a1', { rights: {} }) : svt(u)) });
   open(app, '/video/a1/serien/a1');

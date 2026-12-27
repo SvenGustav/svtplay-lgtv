@@ -854,7 +854,7 @@
   function resolveSvtId(path, cb) {
     function okId(r) { return typeof r === 'string' && r.length > 0; }
     chain('resolve', [
-      { src: 'P', run: function (c) { persisted(PQ.video, { path: path }, 'video-id', function (e, d) { c(e, d && d.detailsPageByPath && ((d.detailsPageByPath.video && d.detailsPageByPath.video.svtId) || findSvtId(d, null))); }); } },
+      { src: 'P', run: function (c) { persisted(PQ.video, { path: path }, 'video-id', function (e, d) { c(e, d && d.detailsPageByPath && ((d.detailsPageByPath.video && d.detailsPageByPath.video.svtId) || findSvtId(d, path) || findSvtId(d, null))); }); } },
       { src: 'P', run: function (c) { persisted(PQ.details, { includeFullOppetArkiv: true, path: path }, 'video-id (programsida)', function (e, d) { var r = d && parseDetails(d.detailsPageByPath, path); c(e, r && r.smartId); }); } },
       { src: 'Q', run: function (c) { plain('{detailsPageByPath(path:' + gqlStr(path) + '){smartStart{videoSvtId}}}', 'video-id fri', function (e, d) { c(e, d && findSvtId(d, null)); }); } },
       { src: 'H', run: function (c) {
@@ -864,7 +864,7 @@
           for (i = 0; i < en.length && !id; i++) {
             if (en[i] && en[i].detailsPageByPath && en[i].detailsPageByPath.smartStart) { id = en[i].detailsPageByPath.smartStart.videoSvtId; }
           }
-          c(null, id || findSvtId(en, null));
+          c(null, findSvtId(en, path) || id || findSvtId(en, null));
         });
       } },
       { src: 'U', noPrefer: true, run: function (c) { var p = path.split('/'); c(null, p.length > 2 ? p[2] : null); } }
