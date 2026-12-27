@@ -30,6 +30,26 @@ test('the older source is used when the newer one fails', () => {
   assert.deepStrictEqual(shelf(app, 'pop').tiles, ['Serien', 'Annat program']);
 });
 
+test('SVT\'s other address is tried when the first cannot be reached', () => {
+  const app = booted({ net: (u) => (u.startsWith('https://api.svt.se/contento/') ? undefined : svt(u.replace('https://contento.svt.se/', 'https://api.svt.se/contento/'))) });
+  assert.deepStrictEqual(shelf(app, 'pop').tiles, ['Serien', 'Annat program']);
+  assert.ok(app.asked.some((u) => u.startsWith('https://contento.svt.se/graphql')));
+});
+
+test('a marker that points at nothing is put right', () => {
+  for (const place of ['Hem', 'Kategorier', 'Direkt', 'Sök']) {
+    for (const bad of [NaN, -5, 9999, 1.5]) {
+      const app = booted();
+      app.lite.go(place); app.tick(1000);
+      app.lite.poke('corrupt', bad);
+      const v = app.lite.state();
+      if (v.type !== 'browse') { assert.ok(Number.isInteger(v.idx) && v.idx >= 0 && (v.idx < v.n || v.n === 0), `${place} ${bad}: ${v.idx} of ${v.n}`); }
+      if (v.type === 'browse') { assert.ok(Number.isInteger(v.sIdx) && v.sIdx >= 0 && v.sIdx < v.shelves && Number.isInteger(v.col) && v.col >= 0 && v.col < v.tiles, `${bad}`); }
+      if (v.type === 'search') { assert.ok(v.kr >= 0 && v.kr <= 7 && v.kc >= 0 && v.kc <= 5, `${bad}`); }
+    }
+  }
+});
+
 test('arrow keys, menu and Back', () => {
   const app = booted(), at = () => { const s = app.lite.state(); return [s.shelfKey, s.col, s.nav]; };
   assert.deepStrictEqual(at(), ['pop', 0, false]);
@@ -142,6 +162,13 @@ test('seeking is collected and done once, and never past the end', () => {
   assert.strictEqual(app.video.currentTime, 160);
   app.video.currentTime = 3590; app.key(KEY.RIGHT); app.tick(1000);
   assert.strictEqual(app.video.currentTime, 3595);
+});
+
+test('the best plain stream is tried first', () => {
+  const refs = ['hls-cmaf-full', 'dash-full', 'hls-ts-full'].map((format) => ({ format, url: 'https://video.test/' + format + (format.startsWith('dash') ? '.mpd' : '.m3u8') }));
+  const app = booted({ net: (u) => (/\/video\/a1$/.test(u) ? video('a1', { videoReferences: refs }) : svt(u)) });
+  open(app, '/video/a1/serien/a1');
+  assert.strictEqual(app.video.src, 'https://video.test/hls-ts-full.m3u8');
 });
 
 test('a stream that does not start is followed by the next one', () => {
