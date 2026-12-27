@@ -2486,8 +2486,8 @@
     clearTimeout(v.liveTimer);
     if (!q) { return; }
     if (q === v.lastQ && !submitted) { return; }
-    if (q === v.lastQ && submitted && v.done) { if (v.rows.length) { v.zone = 'list'; v.idx = 0; render(v); } return; }
-    v.lastQ = q; v.done = false; seq = ++v.seq;
+    if (q === v.lastQ && submitted && v.done && v.hits) { v.zone = 'list'; v.idx = 0; render(v); return; }      // utan träffar (t.ex. nätfel) söks det igen
+    v.lastQ = q; v.done = false; v.hits = false; seq = ++v.seq;
     m = /svtplay\.se(\/[^\s?#]+)/.exec(q) || /^(\/(?:video|klipp)\/[^\s?#]+)/.exec(q);
     if (m) {
       direct.push(itemRow({ name: 'Öppna ' + m[1], url: m[1], sub: 'Adress', type: '' }));
@@ -2498,10 +2498,10 @@
     if (submitted) { v.zone = 'list'; }
     render(v);
     search(q, function (err, list, src) {
-      if (seq !== v.seq) { return; }
+      if (seq !== v.seq || (v.hits && !(list && list.length))) { return; }      // en sparad kopia visas redan: ett misslyckat nytt försök tar inte bort den
       var rows = direct.concat(list ? itemRows(list) : []);
-      v.done = true;
-      if (submitted) { v.zone = rows.length ? 'list' : 'osk'; if (list && list.length) { addRecent(q); } }
+      if (submitted) { if (!v.done) { v.zone = rows.length ? 'list' : 'osk'; } if (list && list.length) { addRecent(q); } }      // bara första svaret flyttar fokus
+      v.done = true; v.hits = !!(list && list.length);
       setRows(v, rows, list && list.length ? list.length + ' träffar på ”' + q + '” (källa: ' + src + ')'
         : 'Inga träffar på ”' + q + '”.' + (err ? '\n' + err.label : ''), list && list.length ? '' : 'err');
     });

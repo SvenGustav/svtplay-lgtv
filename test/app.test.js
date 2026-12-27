@@ -157,6 +157,38 @@ test('damaged storage is ignored', () => {
   assert.deepStrictEqual(plain(app.lite.saved().cont), []);
 });
 
+test('a search that failed can be tried again with the same words', () => {
+  let up = false;
+  const app = booted({ net: (u) => (up ? svt(u) : undefined) });
+  app.lite.go('Sök'); app.type('serien'); app.tick(MIN);
+  assert.deepStrictEqual(plain(app.lite.rows()), []);
+  up = true;
+  app.key(KEY.OK); app.tick(5000);
+  assert.deepStrictEqual(plain(app.lite.rows()), ['Serien']);
+});
+
+test('hits from the saved copy stay when the new search fails', () => {
+  let up = true;
+  const app = booted({ net: (u) => (up && !/ProgramsListing/.test(u) ? svt(u) : undefined) });       // no A–Ö list to search in either
+  app.lite.go('Sök'); app.type('serien'); app.tick(5000);
+  assert.deepStrictEqual(plain(app.lite.rows()), ['Serien']);
+  app.tick(6 * MIN); up = false;
+  app.lite.go('Hem'); app.lite.go('Sök'); app.type('serien'); app.tick(MIN);
+  assert.deepStrictEqual(plain(app.lite.rows()), ['Serien']);
+});
+
+test('hits that arrive late do not pull the marker away from the keyboard', () => {
+  const app = booted();
+  app.lite.go('Sök'); app.type('serien'); app.tick(5000);
+  app.tick(6 * MIN); app.delay = 4000;
+  app.lite.go('Hem'); app.lite.go('Sök'); app.type('serien'); app.key(KEY.OK);
+  assert.strictEqual(app.lite.state().zone, 'list');
+  app.key(KEY.LEFT);
+  assert.strictEqual(app.lite.state().zone, 'osk');
+  app.tick(10000);
+  assert.strictEqual(app.lite.state().zone, 'osk');
+});
+
 /* Random keys, random answers and random failures. The app checks itself after every key (see "vakthund" in app.js):
    a key that should have moved the marker but did not is counted in stuck(). */
 test('random keys and bad answers never leave the app stuck', () => {
