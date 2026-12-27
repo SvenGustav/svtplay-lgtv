@@ -1,0 +1,11 @@
+{
+  "name": "svtplay-lgtv",
+  "private": true,
+  "description": "Tests for the app in app/. The app itself has no dependencies and no build step.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0"
+  }
+}
