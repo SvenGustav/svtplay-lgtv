@@ -639,13 +639,14 @@
 
   /* steps: [{src, run(cb(err, result))}]. ok(result) avgör om resultatet duger. */
   function chain(feature, steps, ok, cb) {
-    var start = prefer[feature] || 0, n = 0, fails = [];
+    var start = prefer[feature] || 0, n = 0, fails = [], empty = false;
     function next() {
       if (n >= steps.length) { return cb({ label: fails.join(' · ') }, null, null); }
       var idx = (start + n) % steps.length, st = steps[idx];
       n++;
       st.run(function (err, result) {
-        if (!err && ok(result)) { if (!st.noPrefer) { prefer[feature] = idx; } return cb(null, result, SRC[st.src] || st.src); }
+        if (!err && ok(result)) { if (!st.noPrefer && !empty) { prefer[feature] = idx; } return cb(null, result, SRC[st.src] || st.src); }
+        if (!err) { empty = true; }                             // källan svarade, men hade inget för just den här frågan: den ska provas först nästa gång också
         fails.push((SRC[st.src] || st.src) + ': ' + (err ? err.label : 'inget innehåll'));
         next();
       });
@@ -887,7 +888,7 @@
     chain('search', [
       { src: 'P', run: function (c) { persisted(PQ.search2, { querystring: q, searchClickHistory: [] }, 'sök', function (e, d) { c(e, searchHits(d)); }, GQL_SEARCH); } },
       { src: 'P', run: function (c) { persisted(PQ.search1, { query: q }, 'sök (äldre)', function (e, d) { c(e, searchHits(d)); }); } },
-      { src: 'L', run: function (c) { loadPrograms(function (e, list) { c(e, list && localSearch(q, list)); }, true); } },
+      { src: 'L', noPrefer: true, run: function (c) { loadPrograms(function (e, list) { c(e, list && localSearch(q, list)); }, true); } },
       { src: 'H', run: function (c) { getPageData('/sok?q=' + encodeURIComponent(q), 'webbsida sök', function (e, en) { c(e, en && collect(en, '/sok')); }); } }
     ], hasItems, cb);
   }

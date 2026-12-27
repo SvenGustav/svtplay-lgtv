@@ -189,6 +189,31 @@ test('hits that arrive late do not pull the marker away from the keyboard', () =
   assert.strictEqual(app.lite.state().zone, 'osk');
 });
 
+test('one search without hits at SVT does not switch later searches to the title list', () => {
+  const app = booted({ net: (u) => (/contento-search/.test(u) && /annat/.test(u) ? hits() : (/SearchPage/.test(u) ? hits() : svt(u))) });
+  const look = (q) => { let from; app.in.search(q, (err, l, src) => { from = src; }); app.tick(5000); return from; };
+  assert.strictEqual(look('serien'), 'GraphQL');
+  assert.strictEqual(look('annat'), 'lokal filtrering');
+  assert.strictEqual(look('serien två'), 'GraphQL');
+});
+
+test('search returns to SVT when SVT answers again', () => {
+  let up = false;
+  const app = booted({ net: (u) => (!up && /contento-search|SearchPage/.test(u) ? undefined : svt(u)) });
+  const look = (q) => { let from; app.in.search(q, (err, l, src) => { from = src; }); app.tick(5000); return from; };
+  assert.strictEqual(look('serien'), 'lokal filtrering');
+  up = true;
+  assert.strictEqual(look('annat'), 'GraphQL');
+});
+
+test('a source that fails is not asked first the next time', () => {
+  const order = [], step = (name, answer) => ({ src: name, run: (c) => { order.push(name); answer(c); } });
+  const steps = [step('A', (c) => c({ label: 'nere' })), step('B', (c) => c(null, ['b']))];
+  const app = start();
+  for (let i = 0; i < 2; i++) { app.in.chain('test', steps, (r) => r && r.length, () => {}); }
+  assert.deepStrictEqual(order, ['A', 'B', 'B']);
+});
+
 /* Random keys, random answers and random failures. The app checks itself after every key (see "vakthund" in app.js):
    a key that should have moved the marker but did not is counted in stuck(). */
 test('random keys and bad answers never leave the app stuck', () => {
