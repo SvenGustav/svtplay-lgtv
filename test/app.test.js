@@ -214,6 +214,35 @@ test('a source that fails is not asked first the next time', () => {
   assert.deepStrictEqual(order, ['A', 'B', 'B']);
 });
 
+test('home rows that could not be fetched come back when Hem is chosen again', () => {
+  let up = false;
+  const app = booted({ net: (u) => (up ? svt(u) : undefined) });
+  assert.deepStrictEqual(plain(app.lite.shelves()).map((s) => s.key), ['live']);
+  up = true;
+  app.lite.go('Hem'); app.tick(5000);
+  assert.deepStrictEqual(shelf(app, 'pop').tiles, ['Serien', 'Annat program']);
+  assert.deepStrictEqual(shelf(app, 'latest').tiles, ['Serien', 'Annat program']);
+});
+
+test('home rows are renewed when the app is shown again after a day, not after a minute', () => {
+  let day = 1;
+  const app = booted({ net: (u) => (/GridPage|CategoryPageQuery/.test(u) ? list(show('Dag ' + day, '/dag' + day)) : svt(u)) });
+  const away = (ms) => { app.hide(true); app.tick(ms); app.hide(false); app.tick(5000); };
+  day = 2; away(MIN);
+  assert.deepStrictEqual(shelf(app, 'pop').tiles, ['Dag 1']);
+  away(24 * 60 * MIN);
+  assert.deepStrictEqual(shelf(app, 'pop').tiles, ['Dag 2']);
+  assert.strictEqual(app.lite.state().shelfKey, 'pop');
+});
+
+test('a row that cannot be renewed keeps what it showed', () => {
+  let up = true;
+  const app = booted({ net: (u) => (up ? svt(u) : undefined) });
+  up = false;
+  app.hide(true); app.tick(24 * 60 * MIN); app.hide(false); app.tick(5000);
+  assert.deepStrictEqual(shelf(app, 'pop').tiles, ['Serien', 'Annat program']);
+});
+
 /* Random keys, random answers and random failures. The app checks itself after every key (see "vakthund" in app.js):
    a key that should have moved the marker but did not is counted in stuck(). */
 test('random keys and bad answers never leave the app stuck', () => {

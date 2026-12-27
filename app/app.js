@@ -1834,6 +1834,20 @@
       refreshHome();
     }, force, true);
   }
+  /* När startsidan öppnas på nytt eller appen visas igen: rader som inte gick att hämta får ett nytt försök och rader äldre än
+     15 minuter hämtas om när de närmar sig fokus (shelfWant). Det som redan visas står kvar tills det nya har kommit. */
+  function shelfRenew() {
+    var defs = shelfDefs(), i, sd, c;
+    for (i = 0; i < defs.length; i++) {
+      sd = shelfData[defs[i].key];
+      if (sd && sd.state === 'fail') { delete shelfData[defs[i].key]; }
+      else if (sd && sd.state === 'ok' && !sd.busy) {
+        c = cacheGet(defs[i].sel ? 'sel:' + defs[i].sel : 'gen:' + defs[i].genre, true);
+        if (!c || now() - c.t > 900000) { sd.state = 'idle'; }
+      }
+    }
+    for (i = 0; i < stack.length; i++) { if (stack[i].isHome) { stack[i].dirty = true; } }
+  }
   /* Rader nära fokus hämtas först när bläddringen stannat upp en stund. */
   function shelfWant(v) {
     clearTimeout(shelfTimer);
@@ -1889,6 +1903,7 @@
     kick();
   }
   function viewHome() {
+    if (viewSeq) { shelfRenew(); }                           // inte vid appstarten: då hämtar startupCheck
     var v = push({ type: 'browse', title: 'Hem', isHome: true, shelves: null, sIdx: 0 });
     return v;
   }
@@ -4531,6 +4546,7 @@
       try { if (attempt && !attempt.next) { showOsd(video.paused ? 'Pausad – tryck OK för att fortsätta' : (attempt.live ? 'Direkt' : 'Spelar'), video.paused); } } catch (e) {}
       return;
     }
+    shelfRenew();
     forceRedraw();
   }
   document.addEventListener('webOSRelaunch', function () { onResume('appen startades om från hemskärmen'); }, false);
