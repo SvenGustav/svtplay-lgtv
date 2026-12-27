@@ -194,7 +194,7 @@ test('one search without hits at SVT does not switch later searches to the title
   const look = (q) => { let from; app.in.search(q, (err, l, src) => { from = src; }); app.tick(5000); return from; };
   assert.strictEqual(look('serien'), 'GraphQL');
   assert.strictEqual(look('annat'), 'lokal filtrering');
-  assert.strictEqual(look('serien två'), 'GraphQL');
+  assert.strictEqual(look('serie'), 'GraphQL');
 });
 
 test('search returns to SVT when SVT answers again', () => {
