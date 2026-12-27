@@ -243,6 +243,41 @@ test('a row that cannot be renewed keeps what it showed', () => {
   assert.deepStrictEqual(shelf(app, 'pop').tiles, ['Serien', 'Annat program']);
 });
 
+/* Plays a1 with one Swedish track that is a playlist of three parts; ms says how long each part takes. */
+function cuesOf(parts, ms) {
+  const app = booted({ delay: (u) => { const m = /\/(\d)\.vtt$/.exec(u); return m ? ms[m[1]] : 5; }, net: (u) => {
+    const m = /\/(\d)\.vtt$/.exec(u);
+    if (m) { return parts[m[1]]; }
+    if (/list\.m3u8$/.test(u)) { return '#EXTM3U\n#EXTINF:10,\n0.vtt\n#EXTINF:10,\n1.vtt\n#EXTINF:10,\n2.vtt\n#EXT-X-ENDLIST\n'; }
+    return /\/video\/a1$/.test(u) ? video('a1', { subtitleReferences: [{ url: 'https://text.test/sv/list.m3u8', language: 'sv' }] }) : svt(u);
+  } });
+  open(app, '/video/a1/serien/a1');
+  app.tick(5000);
+  return app;
+}
+const vtt = (clock, ...cues) => 'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:' + clock * 90000 + ',LOCAL:00:00:00.000\n\n' + cues.join('\n\n');
+test('subtitle parts keep their times whichever part arrives first', () => {
+  const parts = [vtt(10, '00:01.000 --> 00:03.000\nEtt'), vtt(20, '00:01.000 --> 00:03.000\nTvå'), vtt(30, '00:01.000 --> 00:03.000\nTre')];
+  const want = [{ s: 1, e: 3, t: 'Ett' }, { s: 11, e: 13, t: 'Två' }, { s: 21, e: 23, t: 'Tre' }];
+  assert.deepStrictEqual(plain(cuesOf(parts, [5, 5, 5]).in.subs.tracks[0].cues), want);
+  assert.deepStrictEqual(plain(cuesOf(parts, [900, 5, 5]).in.subs.tracks[0].cues), want);
+});
+
+test('a line that spans two subtitle parts is shown once', () => {
+  const both = '00:08.000 --> 00:12.000\nÖver gränsen', app = cuesOf([vtt(10, both), vtt(10, both, '00:13.000 --> 00:14.000\nSen'), vtt(10)], [5, 5, 5]);
+  app.playVideo(3600, 10); app.tick(300);
+  assert.strictEqual(app.ids.subs.textContent, 'Över gränsen');
+  app.video.currentTime = 13.5; app.tick(300);
+  assert.strictEqual(app.ids.subs.textContent, 'Sen');
+  app.video.currentTime = 20; app.tick(300);
+  assert.strictEqual(app.ids.subs.textContent, '');
+});
+
+test('a subtitle part that is missing does not stop the others', () => {
+  const app = cuesOf([undefined, vtt(10, '00:11.000 --> 00:12.000\nTvå'), vtt(10, '00:21.000 --> 00:22.000\nTre')], [5, 5, 5]);
+  assert.deepStrictEqual(plain(app.in.subs.tracks[0].cues).map((c) => c.t), ['Två', 'Tre']);
+});
+
 /* Random keys, random answers and random failures. The app checks itself after every key (see "vakthund" in app.js):
    a key that should have moved the marker but did not is counted in stuck(). */
 test('random keys and bad answers never leave the app stuck', () => {

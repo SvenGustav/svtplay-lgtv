@@ -3281,7 +3281,7 @@
       function pump() {
         if (attempt !== a) { return; }
         if (pos >= segs.length && !active) { return done(); }
-        while (active < 3 && pos < segs.length) {
+        while (active < (base === null ? 1 : 3) && pos < segs.length) {      // första delen ensam: dess tidsstämpel är nollpunkten för de andra
           active++;
           get(segs[pos++], 'textning del', function (e2, t2) {
             active--;
@@ -3290,6 +3290,9 @@
               if (base === null) { base = off; }
               parseVtt(t2, off - base, cues);
               cues.sort(function (x, y) { return x.s - y.s; });
+              for (i = cues.length - 1; i > 0; i--) {        // en replik över en delgräns står i båda delarna
+                for (l = i - 1; l >= 0 && cues[l].s === cues[i].s; l--) { if (cues[l].e === cues[i].e && cues[l].t === cues[i].t) { cues.splice(i, 1); break; } }
+              }
               tr.cues = cues;
             }
             pump();
