@@ -57,6 +57,14 @@ test('a programme page opens on the first episode and can be reversed', () => {
   assert.deepStrictEqual(plain(app.lite.rows()), ['S2 · Avsnitt 2', 'S2 · Avsnitt 1']);
 });
 
+test('a page opened by address gets the programme\'s own name', () => {
+  const app = booted();
+  open(app, '/serien');
+  assert.strictEqual(app.lite.view().title, 'Serien');
+  app.key(KEY.OK); app.tick(2000); app.playVideo(3600, 600); app.key(KEY.BACK); app.tick(1000);
+  assert.strictEqual(plain(app.lite.saved().cont)[0].name, 'Serien – S1 · Avsnitt 1');
+});
+
 test('watching: position, resume, the seen mark and Fortsätt titta', () => {
   const app = booted();
   open(app, '/serien');
@@ -99,6 +107,18 @@ test('another key stops the countdown; OK then plays, Back closes', () => {
   app.key(KEY.RIGHT); app.tick(30000);
   assert.strictEqual(app.lite.playing().id, 'a1');
   assert.match(app.ids.nextBox.textContent, /^Nedräkningen stoppad/);
+  app.key(KEY.OK); app.tick(2000);
+  assert.strictEqual(app.lite.playing().id, 'a2');
+});
+
+test('the countdown stops when the app is hidden, so nothing starts playing behind another app', () => {
+  const app = booted();
+  open(app, '/serien');
+  app.key(KEY.OK); app.tick(2000); app.playVideo(3600); app.endVideo(); app.tick(100);
+  app.hide(true); app.tick(30000);
+  assert.strictEqual(app.lite.playing().id, 'a1');
+  app.hide(false); app.tick(30000);
+  assert.strictEqual(app.lite.playing().id, 'a1');
   app.key(KEY.OK); app.tick(2000);
   assert.strictEqual(app.lite.playing().id, 'a2');
 });

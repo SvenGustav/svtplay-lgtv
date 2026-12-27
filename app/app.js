@@ -510,7 +510,7 @@
   function detBuild(raw, path) {
     var res = { title: raw.title, smartId: raw.smartId, desc: raw.desc, img: raw.img, items: [], secs: [], nEp: 0, daily: false, sig: '',
                 info: { q: raw.q || '', units: [], dropped: [], added: raw.added || 0, incomplete: false, why: '' } };
-    var claimed = {}, order = [], epU = [], accU = [], exU = [], more = [], keys = {}, i, j, u, p, k, n, cnt, m, lo, hi, dset, sigs = [], dailyN = 0, why = [];
+    var claimed = {}, order = [], epU = [], accU = [], exU = [], more = [], keys = {}, i, j, u, p, n, cnt, m, lo, hi, dset, sigs = [], dailyN = 0, why = [];
     var rank = { season: 0, other: 1, acc: 2, extra: 3 };
     for (i = 0; i < raw.units.length; i++) { u = raw.units[i]; u._i = i; u._pl = 0; for (j = 0; j < u.items.length; j++) { if (isPlayable(u.items[j])) { u._pl++; } } order.push(u); }
     order.sort(function (a, b) { return (rank[a.kind] - rank[b.kind]) || (a.kind === 'other' ? b._pl - a._pl : 0) || (a._i - b._i); });
@@ -2512,7 +2512,7 @@
     v.lastQ = q; v.done = false; v.hits = false; seq = ++v.seq;
     m = /svtplay\.se(\/[^\s?#]+)/.exec(q) || /^(\/(?:video|klipp)\/[^\s?#]+)/.exec(q);
     if (m) {
-      direct.push(itemRow({ name: 'Öppna ' + m[1], url: m[1], sub: 'Adress', type: '' }));
+      direct.push(itemRow({ name: m[1], lbl: 'Öppna ' + m[1], url: m[1], sub: 'Adress', type: '' }));      // namnet = adressen: programsidan byter då till programmets namn
     } else if (/^[A-Za-z0-9_-]{5,12}$/.test(q) && /[0-9A-Z]/.test(q.slice(1))) {
       direct.push(row('Spela video-id ' + q, 'Direkt via SVT:s video-API', function () { playSvtId(q, 'Video ' + q, false); }));
     }
@@ -3209,6 +3209,7 @@
         return;
       }
       a.next = nx; a.nextLeft = 10;
+      if (document.hidden || document.webkitHidden) { return holdNext(a, 'eftersom appen är dold'); }
       function draw() { nextBox.textContent = 'Nästa avsnitt om ' + a.nextLeft + ' s\n' + (nx.item.lbl || nx.item.name) + '\nOK: spela nu · Tillbaka: avbryt'; nextBox.className = ''; }
       draw();
       clearInterval(nextTimer);
@@ -3218,6 +3219,11 @@
         if (a.nextLeft <= 0) { playNext(a); } else { draw(); }
       }, 1000);
     });
+  }
+  function holdNext(a, how) {
+    clearInterval(nextTimer); a.nextLeft = -1;
+    nextBox.textContent = 'Nedräkningen stoppad\nNästa avsnitt: ' + (a.next.item.lbl || a.next.item.name) + '\nOK: spela nästa · Tillbaka: stäng'; nextBox.className = '';
+    playLog('Nedräkningen till nästa avsnitt stoppades ' + how);
   }
   function playNext(a) {
     var nx = a.next, v, i;
@@ -3359,9 +3365,7 @@
       if (k === KEY.OK || k === KEY.PLAY || k === KEY.PLAYPAUSE) { playNext(a); }
       else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE || k === KEY.STOP) { closePlayer(); }
       else if (a.nextLeft > 0) {                    // annan knapp: nedräkningen stannar (syns direkt), nästa avsnitt startar inte av sig självt
-        clearInterval(nextTimer); a.nextLeft = -1;
-        nextBox.textContent = 'Nedräkningen stoppad\nNästa avsnitt: ' + (a.next.item.lbl || a.next.item.name) + '\nOK: spela nästa · Tillbaka: stäng';
-        playLog('Nedräkningen till nästa avsnitt stoppades med ' + (KEYNAME[k] || 'kod ' + k));
+        holdNext(a, 'med ' + (KEYNAME[k] || 'kod ' + k));
       }
       else { kset('ign', 'nedräkningen är stoppad: OK spelar nästa avsnitt, Tillbaka stänger'); }
       return;
@@ -4541,7 +4545,11 @@
   var wasHidden = false;
   function onHide() {
     var hid = !!(document.hidden || document.webkitHidden);
-    if (hid && playing) { saveProgress(); try { video.pause(); } catch (e) {} }
+    if (hid && playing) {
+      saveProgress();
+      if (attempt && attempt.next && attempt.nextLeft > 0) { holdNext(attempt, 'när appen doldes'); }      // annars börjar nästa avsnitt spela i bakgrunden
+      try { video.pause(); } catch (e) {}
+    }
     if (hid) { kvFlush(); wasHidden = true; lastKey.down = false; return; }
     if (wasHidden) { wasHidden = false; onResume('appen visas igen'); }
   }
